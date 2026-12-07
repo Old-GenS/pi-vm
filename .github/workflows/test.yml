@@ -54,7 +54,7 @@ jobs:
           podman run -d --name ci-egress --network podman --network ci-net localhost/pi-vm:ci node /opt/egress/serve.ts
           for i in $(seq 50); do podman logs ci-egress 2>&1 | grep -q '^egress: listening' && break; sleep 0.2; done
           ip=$(podman inspect --format '{{(index .NetworkSettings.Networks "ci-net").IPAddress}}' ci-egress)
-          code() { podman run --rm --network ci-net -e HTTPS_PROXY="http://$ip:3128" -e HTTP_PROXY="http://$ip:3128" \
+          code() { podman run --rm --network ci-net -e https_proxy="http://$ip:3128" -e http_proxy="http://$ip:3128" \
                      localhost/pi-vm:ci curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true; }
           pub=$(code https://example.com); meta=$(code http://169.254.169.254/); lan=$(code http://10.0.0.1/)
           around=$(podman run --rm --network ci-net localhost/pi-vm:ci curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://example.com || true)
