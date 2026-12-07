@@ -84,6 +84,16 @@ keep the prefix byte-identical:
 - If `.handoff/.gitignore` does not exist, write it with these lines: `report.md`,
   `last-run.log`, `events.jsonl`, `run.json`. If it exists but lacks `events.jsonl` or `run.json`,
   append them.
+- Check how old the VM image is:
+  `echo $(( ($(date +%s) - $(podman image inspect --format '{{.Created.Unix}}' localhost/pi-vm:latest 2>/dev/null || echo 0)) / 86400 ))`
+  prints its age in days (a huge number if the image is missing). If it is 30 or less, say nothing
+  and go on. If it is over 30, tell the user in one line ("Rebuilding the VM image first: it is N
+  days old; about 5–10 minutes"), then:
+  1. `git -C "$(dirname "$(readlink -f "$(command -v pi-vm)")")/.." pull --ff-only` picks up the
+     latest pi-vm (new agent version, Fedora). If it fails, say so in one line and carry on.
+  2. `pi-vm build --no-cache` with the Bash tool's `run_in_background: true` and
+     `timeout: 1800000`. Wait for it to finish. If it fails, stop and show the user its last lines.
+  3. Tell the user in one line that the image is rebuilt, and go on.
 - Run `pi-vm list`. If an earlier run of this repo is listed, ask the user whether to apply or
   clean it before starting a new one; don't leave old runs piling up.
 
