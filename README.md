@@ -90,9 +90,19 @@ so pi-vm exits non-zero when the last model call ended in an error.
 |---|---|
 | A clone of the repo (with `.handoff/`) | Your real checkout and its `.git` |
 | `OPENROUTER_API_KEY` | SSH keys, `gh` token, any git remote: **it cannot push** |
-| The internet (OpenRouter, npm, web) | Your home directory and the rest of the host |
+| HTTP and HTTPS, through the egress proxy (OpenRouter, npm, web) | Any other kind of network traffic: no DNS, no raw TCP, no UDP, no SSH |
 | This repo's own npm cache and `~/.cache` (podman volumes, one pair per repo) | The host kernel (libkrun gives the VM its own) |
-| | Services on this computer: no gateway or host-address mapping (other LAN machines are still reachable) |
+| | This computer and every other non-public address: the proxy refuses them |
+
+Each VM sits alone on its own podman `--internal` network, which has no route out and no DNS.
+Its one neighbour is a proxy container (not a VM) that is also on podman's normal network. The
+proxy (vendored from agent-hive, `image/proxy/`) resolves every name itself, refuses any address
+that is not public space, and connects to the address it vetted — so a DNS answer that changes
+after the check cannot get around it. That means HTTP and HTTPS to public addresses only: raw TCP,
+UDP, DNS, SSH and the LAN have no path, even for a program that ignores `HTTPS_PROXY`. Each run
+gets its own network and proxy, so runs can overlap, and both are removed when pi-vm exits (after
+a `kill -9`: `podman network ls --filter name=pi-vm-`). `PI_VM_EGRESS=direct` restores the old
+open pasta network.
 
 The key is the one secret inside, so give it a **credit limit** in OpenRouter's key settings.
 
@@ -103,6 +113,22 @@ VM with no network, and the host only `git apply`s it to your repo, from the com
 at clone time. `pi-vm exec` runs a check (say, the plan's tests) in a VM without the API key.
 `apply` copies `report.md` and `last-run.log` only when they are regular files, not symlinks the
 agent planted. The host writes the log through a descriptor opened before the VM starts.
+
+**Nothing lands in your repo unscanned.** `pi-vm apply` (and `pi-vm scan`) runs the run's patch
+through the output scanner vendored from agent-hive (`image/scan/`), in a container with no network.
+It reads added lines only:
+
+- **Blocks** when one of your API keys appears: the OpenRouter key the VM was given, and any other
+  provider or GitHub token set in your environment (`ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`,
+  `OPENAI_API_KEY`, `GH_TOKEN`, … plus names you add in `PI_VM_SCAN_VARS`). `apply` refuses, with
+  no override.
+- **Warns** about secret-looking strings, changes that run code outside the sandbox once you commit
+  and push (CI workflows, `package.json` install hooks, submodules, new executables), and code that
+  often hides a payload (`curl … | sh`, long base64/hex blobs, reads of `~/.ssh`, `~/.aws`, `.netrc`).
+  `apply` stops until you re-run it with `--yes`.
+
+It is patterns, not a model, so text in the diff cannot talk its way past it. Keys reach the
+scanner on stdin and are only ever shown masked (first four characters and the length).
 
 pi runs as **root** inside the VM, so it can `dnf install` whatever a task needs. Under rootless
 Podman that root is your own unprivileged user on the host. Chromium runs with `--no-sandbox`,
@@ -146,7 +172,9 @@ Then in Claude Code: "hand it off to pi".
 pi-vm run [--model ID] [--thinking LEVEL] "<prompt>"   run a handoff; prints the run dir
 pi-vm diff <run-dir> [--stat]   the run's changes as a patch (made in a VM)
 pi-vm exec <run-dir> -- <cmd>   run a check in a VM on the run's files, without the key
-pi-vm apply <run-dir>   copy the run's changes into the repo as uncommitted changes
+pi-vm scan <run-dir>    check the changes for your keys and risky code
+pi-vm apply <run-dir> [--yes]   scan, then copy the changes into the repo (uncommitted);
+                        --yes applies despite warnings, after reviewing them
 pi-vm clean <run-dir>   delete a run (or --all)
 pi-vm list              list runs
 pi-vm log [run-dir]     follow a run's log live (default: the newest run)
@@ -162,3 +190,30 @@ The image pins pi (`PI_VERSION` in `image/Containerfile`), so a pi release can't
 handoffs behave mid-project. `pi-vm update` checks npm and rebuilds with the newest pi only when it
 is newer than the image's; `pi-vm build --build-arg PI_VERSION=x.y.z` picks a version by hand. To
 update pi-vm itself: `git pull && ./install.sh`.
+
+## Network and scan settings
+
+Set these in the environment or `~/.config/pi-vm/config`:
+
+| Variable | Default | |
+|---|---|---|
+| `PI_VM_EGRESS` | `proxy` | `proxy` puts the VM on its own internal network whose only way out is the proxy (HTTP/HTTPS, public addresses only); `direct` restores the open pasta network |
+| `PI_VM_EGRESS_DEBUG` | `0` | `1` logs every refused destination to the proxy's stderr (`podman logs pi-vm-<run>-egress` while it runs) |
+| `PI_VM_NETWORK` | *(from `PI_VM_EGRESS`)* | Advanced: a podman `--network` value to use instead; no proxy is started |
+| `PI_VM_SCAN_VARS` | (empty) | extra environment variable names whose values the output scan treats as keys that block an apply |
+
+## Tests
+
+```bash
+node --test test/scan.test.ts   # the output scan (Node 24, no dependencies)
+```
+
+The last test checks `image/scan/output-scan.ts` is byte-identical to agent-hive's when agent-hive
+is checked out next to this repo. CI runs it on every PR.
+
+## Host resources
+
+On a 4-core, ~7 GB host, run handoffs with `PI_VM_CPUS=3 PI_VM_MEMORY=4g` (one core stays free for
+the desktop), and add `PI_VM_STALL_MIN=30` for long CPU-bound runs. Avoid heavy host jobs
+(host-side browser checks, benchmarks) while a VM run is going. Each run also starts a small proxy
+container (at most 256 MB, one CPU).
