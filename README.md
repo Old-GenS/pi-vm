@@ -215,8 +215,8 @@ addresses and is the only way off its network. CI has no libkrun, so it runs the
 containers; after a pi bump, one real `pi-vm brief` run on the host is still worth doing.
 
 [Renovate](https://docs.renovatebot.com/) (`renovate.json`) opens PRs for new pi releases
-(`PI_VERSION`) only, as in agent-hive. A major version only appears on its
-dependency dashboard issue until you approve it there.
+(`PI_VERSION`), the Fedora base image, Node and the GitHub Actions, one PR per update,
+majors included. Merge them by hand once CI passes.
 
 ## Host resources
 
