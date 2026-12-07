@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "A major (pi 2.x, a new Fedora release) changes what every handoff runs on. List it on the dashboard, open no PR until approved there.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "pi, the agent inside the VM, pinned in the image.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^image\\/Containerfile$/"],
+      "matchStrings": ["(?:ARG PI_VERSION=)(?<currentValue>[0-9.]+)"],
+      "depNameTemplate": "@earendil-works/pi-coding-agent",
+      "datasourceTemplate": "npm"
+    }
+  ]
+}
