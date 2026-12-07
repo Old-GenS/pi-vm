@@ -8,10 +8,11 @@ Do not implement anything yourself. You plan, the executor implements, you verif
 
 EXECUTOR: pi-vm run (pi --mode json on an OpenRouter model, in a microVM)
 
-The VM sees only a clone of the repo in a run dir, the OpenRouter key and the network. Inside it
+The VM sees only a clone of the repo in a run dir, the OpenRouter key and HTTP/HTTPS to public
+addresses through an egress proxy (no LAN, no DNS, no raw TCP or SSH). Inside it
 pi runs as root with no sandbox and no approvals: it may `dnf install` system packages, install
 npm/pnpm/yarn packages, compile native code (gcc, make), run headless Chromium
-(`chromium-browser`), and use the network. It has no SSH keys, no gh token and no git remote,
+(`chromium-browser`), and fetch from the web. It has no SSH keys, no gh token and no git remote,
 so it cannot push. Your real repo is untouched until step 6.
 
 pi is a single agent: no subagents, no parallel workstreams. Plans are sequential.
@@ -139,7 +140,8 @@ not exist yet, so this tests the command, not the result:
 From the top-level directory, run the EXECUTOR with the Bash tool, `run_in_background: true` and
 `timeout: 7200000` (120 minutes, the Bash tool's maximum; its default background limit of 30
 minutes would kill a long run early). pi-vm stops the VM itself after `PI_VM_TIMEOUT_MIN` (90 by
-default); keep that at 110 or less so pi-vm, not the Bash tool, ends a run that runs out of time. Add `--model <id>` (and
+default); keep that at 110 or less so pi-vm, not the Bash tool, ends a run that runs out of time. Use the
+`PI_VM_CPUS` / `PI_VM_MEMORY` the README's Host resources section recommends for this host. Add `--model <id>` (and
 `--thinking <level>` or `--routing <json>`) before the prompt only when the Model section says to. pi-vm clones the repo
 (with `.handoff/`) into a new run dir, prints its path first and the model second, and writes the
 readable log to `<run dir>/.handoff/last-run.log` (raw events in `events.jsonl`):
@@ -180,6 +182,11 @@ could point at any file on this machine.
   deciding. If it says `run failed`, the model or OpenRouter
   returned an error: give the error.
 - Run `pi-vm diff <run dir> --stat` to see what actually changed (new files included).
+- Run `pi-vm scan <run dir>`: the output scan over the run's patch. **BLOCK** means one of the
+  host's API keys is in the changes: say so first in the report; the run cannot be applied, and the
+  user should revoke that key. **WARN** lines (CI workflows, install scripts, submodules, new
+  executables, secret-looking strings, `curl | sh`, long blobs, credential-file reads) go in the
+  report one by one, each with whether the plan explains it.
 - Run each **Acceptance** command as `pi-vm exec <run dir> -- <command>` (for a shell line:
   `pi-vm exec <run dir> -- sh -c '<command>'`) and compare against its expected result.
 - Review the code: read the full `pi-vm diff <run dir>` (it includes new files). Check it against `.handoff/plan.md` for bugs, missing or half-done steps, changes outside
@@ -210,7 +217,8 @@ could point at any file on this machine.
 
 ## 5. Report
 
-Report: the model and thinking level, exit status, cost (from the log's last lines), files
+Report: the model and thinking level, exit status, cost (from the log's last lines), the output
+scan result (clean, each warning, or blocked), files
 changed (from git, not the report) — naming separately any file that was not in **Files to
 touch**, with the reason it changed — each Acceptance check with pass/fail, any Acceptance
 commands left unchecked before the run, your code review findings (or that you found none),
@@ -223,9 +231,16 @@ Do not re-plan, patch, or fix failures yourself unless the user asks.
 
 ## 6. Apply or clean (only when the user says so)
 
-- Apply: from the repo's top-level directory run `pi-vm apply <run dir>`. It replays the run's
-  changes as uncommitted changes (new files untracked) and copies `report.md` and `last-run.log`
-  into `.handoff/`. Then run `pi-vm clean <run dir>`.
+- Apply: from the repo's top-level directory run `pi-vm apply <run dir>`. It scans the patch
+  first, then replays the run's changes as uncommitted changes (new files untracked) and copies
+  `report.md` and `last-run.log` into `.handoff/`. Run `apply` as its own command and check that
+  it succeeded before running `pi-vm clean <run dir>`. Never chain or pipe them
+  (`pi-vm apply … | tail && pi-vm clean …` cleans even when apply refuses, because the pipe
+  reports tail's exit status). `apply` refuses when the repo's HEAD moved since the run, so don't
+  commit to a repo while a run on it is in progress; put needed changes in `## Amendments` or wait.
+  - If the scan warned, `apply` stops. Add `--yes` only when the user has seen those warnings in
+    your report and still said to apply; never add it on your own.
+  - A blocked run cannot be applied. Tell the user, and suggest revoking the key and cleaning the run.
 - Discard: run `pi-vm clean <run dir>`.
 
 The user reviews the diff and commits, including `.handoff/plan.md`. `report.md`, `last-run.log`,

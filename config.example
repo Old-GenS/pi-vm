@@ -21,3 +21,7 @@ PI_VM_ROUTING='{"quantizations":["fp16","bf16","fp8"]}'
 # PI_VM_STALL_MIN=15     # stop when no file changed for this many minutes (0: off)
 # PI_VM_DISK_MAX_GB=20   # stop when the run dir uses more than this many GB (0: off)
 # PI_VM_MIN_FREE_GB=2    # ...or the disk has less than this many GB free (0: off)
+
+# Network: proxy (default; HTTP/HTTPS to public addresses only, through a per-run egress proxy)
+# or direct (the old open pasta network: the LAN and any public port are reachable)
+# PI_VM_EGRESS=proxy
