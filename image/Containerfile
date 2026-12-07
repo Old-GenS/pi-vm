@@ -24,7 +24,7 @@ COPY no-ipv6.c /tmp/no-ipv6.c
 RUN gcc -O2 -o /usr/local/bin/no-ipv6 /tmp/no-ipv6.c && rm /tmp/no-ipv6.c
 
 # pi moved from @mariozechner/pi-coding-agent (last release 0.73.1) to this package.
-ARG PI_VERSION=1.5.2
+ARG PI_VERSION=1.8.0
 RUN npm install -g "@earendil-works/pi-coding-agent@${PI_VERSION}" corepack && corepack enable \
     && npm cache clean --force
 
