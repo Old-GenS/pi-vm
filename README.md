@@ -209,7 +209,14 @@ node --test test/scan.test.ts   # the output scan (Node 24, no dependencies)
 ```
 
 The last test checks `image/scan/output-scan.ts` is byte-identical to agent-hive's when agent-hive
-is checked out next to this repo. CI runs it on every PR.
+is checked out next to this repo. CI runs it on every PR, and also builds the image and checks that
+pi is the pinned version, the scan runs, and the egress proxy passes public sites, refuses private
+addresses and is the only way off its network. CI has no libkrun, so it runs these as plain
+containers; after a pi bump, one real `pi-vm brief` run on the host is still worth doing.
+
+[Renovate](https://docs.renovatebot.com/) (`renovate.json`) opens PRs for new pi releases
+(`PI_VERSION`), the Fedora base image and the GitHub Actions. A major version only appears on its
+dependency dashboard issue until you approve it there.
 
 ## Host resources
 
